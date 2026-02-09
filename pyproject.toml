@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "varicon-observability"
-version = "1.0.0"
+version = "1.0.3"
 description = "Unified observability package for Varicon services - logs, traces, and metrics"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -30,22 +30,29 @@ dependencies = [
     "opentelemetry-api>=1.24.0,<2.0.0",
     "opentelemetry-sdk>=1.24.0,<2.0.0",
     "opentelemetry-exporter-otlp>=1.24.0,<2.0.0",
+    "opentelemetry-semantic-conventions>=0.45b0,<0.61b0",
 ]
 
 [project.optional-dependencies]
 django = [
+    "django>=3.2",
     "opentelemetry-instrumentation-django>=0.45b0,<0.61b0",
     "opentelemetry-instrumentation-psycopg2>=0.45b0,<0.61b0",
     "opentelemetry-instrumentation-asgi>=0.45b0,<0.61b0",
 ]
 fastapi = [
+    "fastapi>=0.100.0",
     "opentelemetry-instrumentation-fastapi>=0.45b0,<0.61b0",
     "opentelemetry-instrumentation-httpx>=0.45b0,<0.61b0",
 ]
 celery = [
+    "celery>=5.0.0",
     "opentelemetry-instrumentation-celery>=0.45b0,<0.61b0",
 ]
 full = [
+    "django>=3.2",
+    "fastapi>=0.100.0",
+    "celery>=5.0.0",
     "opentelemetry-instrumentation-django>=0.45b0,<0.61b0",
     "opentelemetry-instrumentation-fastapi>=0.45b0,<0.61b0",
     "opentelemetry-instrumentation-celery>=0.45b0,<0.61b0",

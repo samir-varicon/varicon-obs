@@ -5,6 +5,7 @@ from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.resources import Resource
 from .config import ObservabilityConfig
 from .filters import NoisyLoggerFilter
+from .log_processor import TraceContextLogProcessor
 
 logger = logging.getLogger(__name__)
 
@@ -32,25 +33,43 @@ def setup_logging() -> bool:
         
         if ObservabilityConfig.OTEL_EXPORTER_OTLP_PROTOCOL == "grpc":
             from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
+            endpoint = ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT
         else:
             from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
+            # HTTP requires full path
+            endpoint = ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT
+            if not endpoint.endswith("/v1/logs"):
+                endpoint = endpoint.rstrip("/") + "/v1/logs"
         
         headers = ObservabilityConfig.parse_headers()
         exporter = OTLPLogExporter(
-            endpoint=ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT,
+            endpoint=endpoint,
             headers=headers if headers else None,
         )
         
-        _logger_provider.add_log_record_processor(BatchLogRecordProcessor(exporter))
+        # Create a batch processor with the exporter
+        batch_processor = BatchLogRecordProcessor(exporter)
+        
+        # Wrap it with our trace context processor
+        # The trace context processor will inject trace_id before batching
+        trace_processor = TraceContextLogProcessor()
+        
+        # Add both processors - trace context first, then batch
+        _logger_provider.add_log_record_processor(trace_processor)
+        _logger_provider.add_log_record_processor(batch_processor)
         set_logger_provider(_logger_provider)
         
+        logger.info("OpenTelemetry logging configured with trace context injection")
         return True
         
     except Exception as e:
         logger.error(f"Failed to setup logging: {e}", exc_info=True)
         return False
 
+
 def attach_log_handlers():
+    from .trace_filter import TraceContextFilter
+    
     if not _logger_provider:
         return
     
@@ -62,6 +81,10 @@ def attach_log_handlers():
     handler.addFilter(NoisyLoggerFilter())
     root_logger.addHandler(handler)
     root_logger.setLevel(logging.DEBUG)
+    
+    # Add trace context filter to root logger
+    trace_filter = TraceContextFilter()
+    root_logger.addFilter(trace_filter)
     
     framework_loggers = [
         "django",
@@ -76,6 +99,11 @@ def attach_log_handlers():
         "celery.worker",
         "integration-logger",
         "application",
+        "project",
+        "project.tasks",
+        "project.entrypoints",
+        "varicon",
+        "api",
     ]
     
     for name in framework_loggers:
@@ -85,6 +113,8 @@ def attach_log_handlers():
                 h = LoggingHandler(logger_provider=_logger_provider)
                 h.addFilter(NoisyLoggerFilter())
                 lg.addHandler(h)
+            # Add trace context filter to each logger
+            lg.addFilter(TraceContextFilter())
             lg.propagate = True
         except Exception:
             pass

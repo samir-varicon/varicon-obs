@@ -10,6 +10,10 @@ class ObservabilityConfig:
     OTEL_EXPORTER_OTLP_PROTOCOL = os.getenv("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc")
     OTEL_DEPLOYMENT_ENVIRONMENT = os.getenv("OTEL_DEPLOYMENT_ENVIRONMENT", "production")
     
+    # Span filtering configuration
+    OTEL_FILTER_DATABASE_SPANS = os.getenv("OTEL_FILTER_DATABASE_SPANS", "true").lower() == "true"
+    OTEL_FILTER_REDIS_SPANS = os.getenv("OTEL_FILTER_REDIS_SPANS", "false").lower() == "true"
+    
     @classmethod
     def parse_headers(cls) -> dict:
         if not cls.OTEL_EXPORTER_OTLP_HEADERS:
