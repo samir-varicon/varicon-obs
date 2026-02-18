@@ -65,40 +65,10 @@ class TraceContextFilter(logging.Filter):
         return True
 
     def _get_celery_span_fallback(self) -> Optional[trace.Span]:
-        """
-        Attempt to retrieve the span from Celery task context if not in current context.
-        This handles cases where context propagation fails in Celery workers.
-        """
+        """Retrieve span from Celery task context if not in current OTel context."""
         try:
-            from celery import current_task
-            
-            # Check if we are inside a Celery task
-            if not current_task:
-                return None
-                
-            # Get the task ID
-            task_id = None
-            if hasattr(current_task, 'request') and current_task.request:
-                task_id = current_task.request.id
-            
-            if not task_id:
-                return None
-                
-            # Try to retrieve the span from our custom instrumentation storage
-            # Use lazy import to avoid circular dependencies
-            from varicon_observability.celery_instrumentation import _context_tokens
-            
-            if task_id in _context_tokens:
-                token_data = _context_tokens[task_id]
-                if 'span' in token_data:
-                    return token_data['span']
-                    
-            return None
-            
+            from varicon_observability.celery_helpers import get_celery_span_fallback
+            return get_celery_span_fallback()
         except ImportError:
-            # Celery or instrumentation not available
-            return None
-        except Exception:
-            # Safely ignore any other errors during fallback
             return None
 

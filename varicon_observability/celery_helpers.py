@@ -60,7 +60,7 @@ def call_task_with_trace_context(
         current_tenant = tenant_context.get()
         if current_tenant and current_tenant != "unknown-tenant":
             carrier['x-tenant-id'] = str(current_tenant)
-            logger.info(f"[TRACE_INJECT] Injecting tenant_id {current_tenant} into task {task.name}")
+            logger.debug(f"[TRACE_INJECT] Injecting tenant_id {current_tenant} into task {task.name}")
     except Exception as e:
         logger.debug(f"[TRACE_INJECT] Could not inject tenant_id: {e}")
     
@@ -69,7 +69,7 @@ def call_task_with_trace_context(
     if span and span.get_span_context().is_valid:
         ctx = span.get_span_context()
         trace_id = format(ctx.trace_id, "032x")
-        logger.info(f"[TRACE_INJECT] Injecting trace_id {trace_id} into task {task.name}, headers: {list(carrier.keys())}")
+        logger.debug(f"[TRACE_INJECT] Injecting trace_id {trace_id} into task {task.name}, headers: {list(carrier.keys())}")
     else:
         logger.warning(f"[TRACE_INJECT] No valid span context when calling task {task.name}")
     
@@ -92,4 +92,42 @@ def call_task_with_trace_context(
     
     # Call the task with trace context in headers
     return task.apply_async(**apply_kwargs)
+
+
+def get_celery_span_fallback():
+    """
+    Retrieve the span from Celery task context if not in current OTel context.
+
+    Handles cases where context propagation fails in Celery workers by looking
+    up the span stored by our celery_instrumentation signal handlers.
+
+    Returns:
+        The active span for the current Celery task, or None.
+    """
+    try:
+        from celery import current_task
+
+        if not current_task:
+            return None
+
+        task_id = None
+        if hasattr(current_task, 'request') and current_task.request:
+            task_id = current_task.request.id
+
+        if not task_id:
+            return None
+
+        from varicon_observability.celery_instrumentation import _context_tokens
+
+        if task_id in _context_tokens:
+            token_data = _context_tokens[task_id]
+            if 'span' in token_data:
+                return token_data['span']
+
+        return None
+
+    except ImportError:
+        return None
+    except Exception:
+        return None
 

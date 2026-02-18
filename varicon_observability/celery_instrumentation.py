@@ -129,7 +129,7 @@ def setup_celery_instrumentation(logger_class=None):
                 if parent_span and parent_span.get_span_context().is_valid:
                     parent_ctx = parent_span.get_span_context()
                     parent_trace_id = format(parent_ctx.trace_id, "032x")
-                    logger.info(f"[OTEL_CELERY] Extracted parent trace_id {parent_trace_id} from headers for task {task.name if task else 'unknown'}")
+                    logger.debug(f"[OTEL_CELERY] Extracted parent trace_id {parent_trace_id} from headers for task {task.name if task else 'unknown'}")
                 
                 # Start a new span as child of the extracted context
                 # Using start_as_current_span equivalent manually
@@ -178,7 +178,7 @@ def setup_celery_instrumentation(logger_class=None):
                 ctx = current_span.get_span_context()
                 trace_id = format(ctx.trace_id, "032x")
                 span_id = format(ctx.span_id, "016x")
-                logger.info(f"[OTEL_CELERY] ✓ Task {task.name if task else 'unknown'} trace_id: {trace_id}, span_id: {span_id}, tenant_id: {tenant_id}")
+                logger.debug(f"[OTEL_CELERY] ✓ Task {task.name if task else 'unknown'} trace_id: {trace_id}, span_id: {span_id}, tenant_id: {tenant_id}")
             else:
                 logger.warning(f"[OTEL_CELERY] ✗ Span not current after attach for task {task.name if task else 'unknown'}")
                 

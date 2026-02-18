@@ -32,12 +32,18 @@ def setup_tracing(filter_database_spans: bool = True) -> bool:
             "deployment.environment": ObservabilityConfig.OTEL_DEPLOYMENT_ENVIRONMENT,
         })
         
-        existing = trace.get_tracer_provider()
-        if existing and not isinstance(existing, trace.ProxyTracerProvider):
-            _tracer_provider = existing
+        # Only reuse existing provider if our module-level reference is still set.
+        # _reset_otel_providers() clears _tracer_provider before Celery re-init,
+        # so this check correctly forces a new provider after fork().
+        if _tracer_provider is not None:
             return True
         
         _tracer_provider = TracerProvider(resource=resource)
+        
+        # Set the tracer provider globally IMMEDIATELY so that
+        # trace.get_tracer() returns real tracers (not NoopTracers)
+        # even if the exporter/processor setup below fails.
+        trace.set_tracer_provider(_tracer_provider)
         
         if ObservabilityConfig.OTEL_EXPORTER_OTLP_PROTOCOL == "grpc":
             from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
@@ -68,7 +74,6 @@ def setup_tracing(filter_database_spans: bool = True) -> bool:
             logger.info("Database span filtering disabled - all spans will be traced")
         
         _tracer_provider.add_span_processor(span_processor)
-        trace.set_tracer_provider(_tracer_provider)
         
         _instrument_libraries()
         return True

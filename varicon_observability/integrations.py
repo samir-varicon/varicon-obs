@@ -1,6 +1,5 @@
 import logging
-from typing import Optional
-from fastapi import FastAPI
+from typing import Optional, Any
 from .config import ObservabilityConfig
 
 logger = logging.getLogger(__name__)
@@ -36,7 +35,7 @@ def setup_postgres():
         logger.warning(f"PostgreSQL instrumentation failed: {e}")
         return False
 
-def setup_fastapi(app: Optional[FastAPI] = None):
+def setup_fastapi(app: Optional[Any] = None):
     try:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
         from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor

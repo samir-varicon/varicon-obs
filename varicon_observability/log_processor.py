@@ -96,6 +96,9 @@ class TraceContextLogProcessor(LogRecordProcessor):
                         # Add as attributes for SigNoz filtering
                         log_record.attributes["trace_id"] = trace_id_hex
                         log_record.attributes["span_id"] = span_id_hex
+                        # Add camelCase aliases for UI compatibility
+                        log_record.attributes["traceId"] = trace_id_hex
+                        log_record.attributes["spanId"] = span_id_hex
                         log_record.attributes["trace_flags"] = int(span_context.trace_flags)
                         
                         # ALSO override the log record's direct fields
@@ -109,50 +112,24 @@ class TraceContextLogProcessor(LogRecordProcessor):
             # (in case LoggingHandler captured it but we need to add to attributes)
             if "trace_id" not in log_record.attributes:
                 if hasattr(log_record, 'trace_id') and log_record.trace_id and log_record.trace_id != 0:
-                    log_record.attributes["trace_id"] = format(log_record.trace_id, "032x")
+                    trace_id_hex = format(log_record.trace_id, "032x")
+                    log_record.attributes["trace_id"] = trace_id_hex
+                    log_record.attributes["traceId"] = trace_id_hex
                 if hasattr(log_record, 'span_id') and log_record.span_id and log_record.span_id != 0:
-                    log_record.attributes["span_id"] = format(log_record.span_id, "016x")
+                    span_id_hex = format(log_record.span_id, "016x")
+                    log_record.attributes["span_id"] = span_id_hex
+                    log_record.attributes["spanId"] = span_id_hex
                     
         except Exception:
             # Silently ignore errors to avoid recursion and logging failures
             pass
     
     def _get_celery_span_fallback(self) -> Optional[trace.Span]:
-        """
-        Attempt to retrieve the span from Celery task context if not in current context.
-        This handles cases where context propagation fails in Celery workers.
-        """
+        """Retrieve span from Celery task context if not in current OTel context."""
         try:
-            from celery import current_task
-            
-            # Check if we are inside a Celery task
-            if not current_task:
-                return None
-                
-            # Get the task ID
-            task_id = None
-            if hasattr(current_task, 'request') and current_task.request:
-                task_id = current_task.request.id
-            
-            if not task_id:
-                return None
-                
-            # Try to retrieve the span from our custom instrumentation storage
-            # Use lazy import to avoid circular dependencies
-            from varicon_observability.celery_instrumentation import _context_tokens
-            
-            if task_id in _context_tokens:
-                token_data = _context_tokens[task_id]
-                if 'span' in token_data:
-                    return token_data['span']
-                    
-            return None
-            
+            from varicon_observability.celery_helpers import get_celery_span_fallback
+            return get_celery_span_fallback()
         except ImportError:
-            # Celery or instrumentation not available
-            return None
-        except Exception:
-            # Safely ignore any other errors during fallback
             return None
     
     def _get_tenant_id(self, log_record: OTelLogRecord) -> Optional[str]:
