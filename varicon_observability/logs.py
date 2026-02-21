@@ -32,21 +32,26 @@ def setup_logging() -> bool:
 
         _logger_provider = LoggerProvider(resource=resource)
 
+        headers = ObservabilityConfig.parse_headers()
+
         if ObservabilityConfig.OTEL_EXPORTER_OTLP_PROTOCOL == "grpc":
             from opentelemetry.exporter.otlp.proto.grpc._log_exporter import OTLPLogExporter
             endpoint = ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT
+            insecure = not ObservabilityConfig.is_secure_endpoint()
+            exporter = OTLPLogExporter(
+                endpoint=endpoint,
+                headers=headers if headers else None,
+                insecure=insecure,
+            )
         else:
             from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
-            # HTTP requires full path
             endpoint = ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT
             if not endpoint.endswith("/v1/logs"):
                 endpoint = endpoint.rstrip("/") + "/v1/logs"
-
-        headers = ObservabilityConfig.parse_headers()
-        exporter = OTLPLogExporter(
-            endpoint=endpoint,
-            headers=headers if headers else None,
-        )
+            exporter = OTLPLogExporter(
+                endpoint=endpoint,
+                headers=headers if headers else None,
+            )
 
         # Create a batch processor with the exporter
         batch_processor = BatchLogRecordProcessor(exporter)
@@ -136,6 +141,8 @@ def attach_log_handlers():
             if not any(isinstance(f, TraceContextFilter) for f in lg.filters):
                 lg.addFilter(TraceContextFilter())
             lg.propagate = True
+            if lg.level == logging.NOTSET or lg.level > logging.INFO:
+                lg.setLevel(logging.INFO)
         except Exception:
             pass
 

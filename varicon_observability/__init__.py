@@ -21,9 +21,12 @@ def __getattr__(name):
     if name == "DatabaseSpanFilter":
         from .span_filter import DatabaseSpanFilter
         return DatabaseSpanFilter
+    if name == "WebSocketTraceMiddleware":
+        from .channels_middleware import WebSocketTraceMiddleware
+        return WebSocketTraceMiddleware
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-__version__ = "1.0.20"
+__version__ = "1.0.23"
 __all__ = [
     "setup_observability",
     "setup_celery_observability",
@@ -38,4 +41,5 @@ __all__ = [
     "dispatch_task_with_sqs_trace",
     "instrument_asgi",
     "DatabaseSpanFilter",
+    "WebSocketTraceMiddleware",
 ]

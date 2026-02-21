@@ -74,6 +74,8 @@ def _instrument_framework():
         logger.warning(f"Failed to instrument framework: {e}")
 
 
+_dead_providers = []
+
 def _reset_otel_providers():
     """
     Reset OTel global providers so they are recreated with fresh batch threads.
@@ -86,6 +88,9 @@ def _reset_otel_providers():
     def _reset_sdk_global(mod, provider_attr, guard_attr, label):
         """Reset a single OTel SDK global provider and its set-once guard."""
         logger.debug(f"[OTEL_RESET] {label}: {provider_attr}={getattr(mod, provider_attr, 'MISSING')}, guard={hasattr(mod, guard_attr)}")
+        old_provider = getattr(mod, provider_attr, None)
+        if old_provider is not None:
+            _dead_providers.append(old_provider)
         setattr(mod, provider_attr, None)
         if hasattr(mod, guard_attr):
             getattr(mod, guard_attr)._done = False
@@ -97,6 +102,9 @@ def _reset_otel_providers():
         logger.debug(f"[OTEL_RESET] traces._tracer_provider={traces._tracer_provider}")
         logger.debug(f"[OTEL_RESET] logs._logger_provider={logs._logger_provider}")
         logger.debug(f"[OTEL_RESET] metrics._meter_provider={_metrics_mod._meter_provider}")
+        if getattr(traces, '_tracer_provider', None) is not None: _dead_providers.append(traces._tracer_provider)
+        if getattr(logs, '_logger_provider', None) is not None: _dead_providers.append(logs._logger_provider)
+        if getattr(_metrics_mod, '_meter_provider', None) is not None: _dead_providers.append(_metrics_mod._meter_provider)
         traces._tracer_provider = None
         logs._logger_provider = None
         _metrics_mod._meter_provider = None

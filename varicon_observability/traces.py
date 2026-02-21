@@ -45,21 +45,26 @@ def setup_tracing(filter_database_spans: bool = True) -> bool:
         # even if the exporter/processor setup below fails.
         trace.set_tracer_provider(_tracer_provider)
         
+        headers = ObservabilityConfig.parse_headers()
+
         if ObservabilityConfig.OTEL_EXPORTER_OTLP_PROTOCOL == "grpc":
             from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
             endpoint = ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT
+            insecure = not ObservabilityConfig.is_secure_endpoint()
+            exporter = OTLPSpanExporter(
+                endpoint=endpoint,
+                headers=headers if headers else None,
+                insecure=insecure,
+            )
         else:
             from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-            # HTTP requires full path
             endpoint = ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT
             if not endpoint.endswith("/v1/traces"):
                 endpoint = endpoint.rstrip("/") + "/v1/traces"
-        
-        headers = ObservabilityConfig.parse_headers()
-        exporter = OTLPSpanExporter(
-            endpoint=endpoint,
-            headers=headers if headers else None,
-        )
+            exporter = OTLPSpanExporter(
+                endpoint=endpoint,
+                headers=headers if headers else None,
+            )
         
         # Create batch processor
         batch_processor = BatchSpanProcessor(exporter)
