@@ -7,6 +7,7 @@ from .metrics import (
     get_request_duration_histogram,
     get_active_connections_counter,
 )
+from .trace_filter import TraceContextFilter
 
 __version__ = "1.0.37"
 __all__ = [
@@ -19,4 +20,5 @@ __all__ = [
     "get_request_counter",
     "get_request_duration_histogram",
     "get_active_connections_counter",
+    "TraceContextFilter",
 ]
