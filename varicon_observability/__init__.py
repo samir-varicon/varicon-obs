@@ -10,7 +10,7 @@ from .metrics import (
 from .trace_filter import TraceContextFilter
 from .asgi import instrument_asgi
 
-__version__ = "1.0.41"
+__version__ = "1.0.42"
 __all__ = [
     "setup_observability",
     "ObservabilityConfig",
