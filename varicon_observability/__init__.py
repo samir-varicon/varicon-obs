@@ -8,7 +8,7 @@ from .metrics import (
     get_active_connections_counter,
 )
 
-__version__ = "1.0.0"
+__version__ = "1.0.37"
 __all__ = [
     "setup_observability",
     "ObservabilityConfig",
