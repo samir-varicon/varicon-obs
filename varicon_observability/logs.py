@@ -4,7 +4,7 @@ from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.resources import Resource
 from .config import ObservabilityConfig
-from .filters import NoisyLoggerFilter
+from .filters import NoisyLoggerFilter, LogRecordSanitizerFilter
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,7 @@ def attach_log_handlers():
         return
     
     handler = LoggingHandler(logger_provider=_logger_provider)
+    handler.addFilter(LogRecordSanitizerFilter())  # Must run before NoisyLoggerFilter
     handler.addFilter(NoisyLoggerFilter())
     root_logger.addHandler(handler)
     root_logger.setLevel(logging.DEBUG)
@@ -83,6 +84,7 @@ def attach_log_handlers():
             lg = logging.getLogger(name)
             if not any(isinstance(h, LoggingHandler) for h in lg.handlers):
                 h = LoggingHandler(logger_provider=_logger_provider)
+                h.addFilter(LogRecordSanitizerFilter())
                 h.addFilter(NoisyLoggerFilter())
                 lg.addHandler(h)
             lg.propagate = True
