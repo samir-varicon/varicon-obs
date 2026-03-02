@@ -9,7 +9,7 @@ from .metrics import (
 )
 from .trace_filter import TraceContextFilter
 
-__version__ = "1.0.38"
+__version__ = "1.0.39"
 __all__ = [
     "setup_observability",
     "ObservabilityConfig",
