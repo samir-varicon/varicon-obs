@@ -51,6 +51,23 @@ setup_observability(
 )
 ```
 
+## Custom Metrics
+
+```python
+from varicon_observability import setup_observability, get_meter, get_request_counter, get_request_duration_histogram
+
+setup_observability(service_name="my-service")
+
+# Create custom metrics
+meter = get_meter()
+counter = meter.create_counter("orders.total", unit="1", description="Total orders")
+counter.add(1, {"status": "completed"})
+
+# Use built-in helpers for HTTP metrics
+get_request_counter().add(1, {"endpoint": "/api/orders"})
+get_request_duration_histogram().record(150.5, {"endpoint": "/api/orders"})  # 150.5ms
+```
+
 ## Environment Variables
 
 ```bash
@@ -59,4 +76,5 @@ export OTEL_SERVICE_NAME=varicon-django
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://signoz-otel-collector:4318
 export OTEL_EXPORTER_OTLP_PROTOCOL=grpc
 export OTEL_EXPORTER_OTLP_HEADERS=signoz-ingestion-key=your-key
+export OTEL_METRIC_EXPORT_INTERVAL=60000  # Metrics export interval in ms
 ```

@@ -16,6 +16,7 @@ def setup_observability(
     enable_metrics: bool = True,
     enable_logs: bool = True,
     instrument_framework: bool = True,
+    enable_system_metrics: bool = True,
 ) -> bool:
     global _initialized
     
@@ -39,7 +40,7 @@ def setup_observability(
         success &= setup_tracing()
     
     if enable_metrics:
-        success &= setup_metrics()
+        success &= setup_metrics(enable_system_metrics=enable_system_metrics)
     
     if enable_logs:
         if setup_logging():
