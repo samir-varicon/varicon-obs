@@ -8,8 +8,9 @@ from .metrics import (
     get_active_connections_counter,
 )
 from .trace_filter import TraceContextFilter
+from .asgi import instrument_asgi
 
-__version__ = "1.0.39"
+__version__ = "1.0.40"
 __all__ = [
     "setup_observability",
     "ObservabilityConfig",
@@ -21,4 +22,5 @@ __all__ = [
     "get_request_duration_histogram",
     "get_active_connections_counter",
     "TraceContextFilter",
+    "instrument_asgi",
 ]
