@@ -37,15 +37,3 @@ class ObservabilityConfig:
         endpoint = cls.OTEL_EXPORTER_OTLP_ENDPOINT or ""
         return endpoint.startswith("https://")
 
-
-
-    @classmethod
-    def parse_headers(cls) -> dict:
-        if not cls.OTEL_EXPORTER_OTLP_HEADERS:
-            return {}
-        headers = {}
-        for header in cls.OTEL_EXPORTER_OTLP_HEADERS.split(","):
-            if "=" in header:
-                key, value = header.split("=", 1)
-                headers[key.strip()] = value.strip()
-        return headers

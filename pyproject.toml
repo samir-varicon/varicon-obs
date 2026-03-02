@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "varicon-observability"
-version = "1.0.42"
+version = "1.1.0"
 description = "Unified observability package for Varicon services - logs, traces, and metrics"
 readme = "README.md"
 requires-python = ">=3.8"
@@ -46,7 +46,7 @@ celery = [
     "opentelemetry-instrumentation-celery>=0.45b0,<0.61b0",
 ]
 metrics = [
-    "opentelemetry-instrumentation-system-metrics>=0.45b0,<0.61b0",
+    "psutil>=5.9.0",
 ]
 full = [
     "opentelemetry-instrumentation-django>=0.45b0,<0.61b0",
@@ -57,7 +57,7 @@ full = [
     "opentelemetry-instrumentation-redis>=0.45b0,<0.61b0",
     "opentelemetry-instrumentation-requests>=0.45b0,<0.61b0",
     "opentelemetry-instrumentation-asgi>=0.45b0,<0.61b0",
-    "opentelemetry-instrumentation-system-metrics>=0.45b0,<0.61b0",
+    "psutil>=5.9.0",
 ]
 
 [tool.setuptools.packages.find]

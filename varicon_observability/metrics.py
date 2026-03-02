@@ -57,16 +57,21 @@ def setup_metrics(enable_system_metrics: bool = True) -> bool:
         return False
 
 
-def _instrument_system_metrics() -> None:
-    """Instrument system and runtime metrics (CPU, memory, disk, GC)."""
+def _instrument_system_metrics(collect_per_cpu: bool = False) -> None:
+    """Instrument system and runtime metrics (CPU, memory, disk, network, process)."""
     try:
-        from opentelemetry.instrumentation.system_metrics import SystemMetricsInstrumentor
-        SystemMetricsInstrumentor().instrument()
-        logger.info("System metrics instrumentation enabled")
+        from .system_metrics import start_system_metrics
+
+        meter = get_meter()
+        start_system_metrics(meter, collect_per_cpu=collect_per_cpu)
+        logger.info("System metrics instrumentation enabled (built-in psutil collector)")
     except ImportError:
-        logger.debug("opentelemetry-instrumentation-system-metrics not installed, skipping system metrics")
+        logger.warning(
+            "psutil is not installed — system metrics disabled. "
+            "Install with: pip install varicon-observability[metrics]"
+        )
     except Exception as e:
-        logger.warning(f"System metrics instrumentation failed: {e}")
+        logger.warning(f"System metrics instrumentation failed: {e}", exc_info=True)
 
 
 def get_meter(
