@@ -17,6 +17,7 @@ def setup_observability(
     enable_logs: bool = True,
     instrument_framework: bool = True,
     enable_system_metrics: bool = True,
+    enable_db_metrics: bool = True,
 ) -> bool:
     global _initialized
     
@@ -41,6 +42,9 @@ def setup_observability(
     
     if enable_metrics:
         success &= setup_metrics(enable_system_metrics=enable_system_metrics)
+
+    if enable_metrics and enable_db_metrics:
+        _setup_db_metrics()
     
     if enable_logs:
         if setup_logging():
@@ -52,6 +56,21 @@ def setup_observability(
     
     _initialized = True
     return success
+
+def _setup_db_metrics():
+    try:
+        from django.db import connections  # noqa: F401
+    except (ImportError, Exception):
+        logger.debug("Django not available, skipping database metrics")
+        return
+
+    try:
+        from .metrics import get_meter
+        from .db_metrics import start_db_metrics
+
+        start_db_metrics(get_meter())
+    except Exception as e:
+        logger.warning(f"Database metrics setup failed: {e}", exc_info=True)
 
 def _instrument_framework():
     from .integrations import setup_django, setup_fastapi, setup_celery

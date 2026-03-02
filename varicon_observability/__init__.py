@@ -12,10 +12,15 @@ from .system_metrics import (
     start_system_metrics,
     get_system_metrics_collector,
 )
+from .db_metrics import (
+    DatabaseMetricsCollector,
+    start_db_metrics,
+    get_db_metrics_collector,
+)
 from .trace_filter import TraceContextFilter
 from .asgi import instrument_asgi
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 __all__ = [
     "setup_observability",
     "ObservabilityConfig",
@@ -29,6 +34,9 @@ __all__ = [
     "SystemMetricsCollector",
     "start_system_metrics",
     "get_system_metrics_collector",
+    "DatabaseMetricsCollector",
+    "start_db_metrics",
+    "get_db_metrics_collector",
     "TraceContextFilter",
     "instrument_asgi",
 ]
