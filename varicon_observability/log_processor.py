@@ -21,13 +21,24 @@ except ImportError:
         OTelLogRecord = Any
         ReadableLogRecord = Any
 
-# Import tenant_context from celery_helpers module
+# Import context from context module
 try:
-    from varicon_observability.celery_helpers import tenant_context
+    from varicon_observability.context import tenant_context, username_context, request_id_context, client_type_context, request_body_context
 except ImportError:
-    # Fallback if import fails
-    tenant_context = contextvars.ContextVar("tenant_id", default="unknown-tenant")
-
+    try:
+        from varicon_observability.celery_helpers import tenant_context
+        import contextvars
+        username_context = contextvars.ContextVar("username", default="")
+        request_id_context = contextvars.ContextVar("request_id", default="")
+        client_type_context = contextvars.ContextVar("client_type", default="")
+        request_body_context = contextvars.ContextVar("request_body", default="")
+    except ImportError:
+        import contextvars
+        tenant_context = contextvars.ContextVar("tenant_id", default="unknown-tenant")
+        username_context = contextvars.ContextVar("username", default="")
+        request_id_context = contextvars.ContextVar("request_id", default="")
+        client_type_context = contextvars.ContextVar("client_type", default="")
+        request_body_context = contextvars.ContextVar("request_body", default="")
 
 class TraceContextLogProcessor(LogRecordProcessor):
     """
@@ -42,84 +53,94 @@ class TraceContextLogProcessor(LogRecordProcessor):
     set up in task_prerun but the LoggingHandler might miss it.
     """
     
-    def on_emit(self, log_record: ReadableLogRecord) -> None:
+    def on_emit(self, log_data) -> None:
         """
-        New OTel SDK API (1.39.1+) method for processing log records.
+        New OTel SDK API method. Receives LogData wrapper.
         """
+        log_record = getattr(log_data, 'log_record', log_data)
         self._process_record(log_record)
 
-    def emit(self, log_record: OTelLogRecord) -> None:
+    def emit(self, log_data) -> None:
         """
-        Older OTel SDK API method for processing log records.
-        
-        Args:
-            log_record: The OpenTelemetry log record to process
+        Older OTel SDK API method. Also receives LogData wrapper.
         """
+        log_record = getattr(log_data, 'log_record', log_data)
         self._process_record(log_record)
 
-    def _process_record(self, log_record: ReadableLogRecord) -> None:
+    def _process_record(self, log_record) -> None:
         """
         Internal method to process and inject trace context and tenant_id.
+
+        IMPORTANT: Never replace log_record.attributes with a plain dict.
+        The OTel SDK uses BoundedAttributes which has a .dropped property
+        required by the exporter. Just write to it in-place via [] access.
         """
         try:
-            # Initialize or convert attributes to a mutable dict
-            if log_record.attributes is None:
-                log_record.attributes = {}
-            elif not isinstance(log_record.attributes, dict):
-                # Convert to dict if it's an immutable mapping
-                try:
-                    log_record.attributes = dict(log_record.attributes)
-                except Exception:
-                    log_record.attributes = {}
-            
+            attrs = getattr(log_record, 'attributes', None)
+            if attrs is None:
+                # No attributes object at all — nothing we can write to safely
+                return
+
             # 1. Extract and add tenant_id from context variable
             tenant_id = self._get_tenant_id(log_record)
-            if tenant_id and tenant_id != "unknown-tenant":
-                log_record.attributes["tenant_id"] = tenant_id
-            
-            # 2. Get current span and inject/override trace context
-            # This is critical for Celery tasks where the span is set in task_prerun
+            if tenant_id:
+                attrs["tenant_id"] = tenant_id
+
+            # 2. Extract and add username and request_id from context variables
+            username = self._get_context_var(username_context)
+            if username:
+                attrs["username"] = username
+
+            request_id = self._get_context_var(request_id_context)
+            if request_id:
+                attrs["request_id"] = request_id
+
+            # 2b. Extract and add client_type from context variable
+            client_type = self._get_context_var(client_type_context)
+            if client_type:
+                attrs["client_type"] = client_type
+
+            # 2c. Extract and add request_body from context variable
+            request_body = self._get_context_var(request_body_context)
+            if request_body:
+                attrs["request_body"] = request_body
+
+            # 3. Get current span and inject/override trace context
             span = trace.get_current_span()
-            
+
             # Fallback: check if we are in a Celery task but lost context
             if not (span and span.get_span_context().is_valid):
                 span = self._get_celery_span_fallback()
-            
+
             if span is not None:
                 span_context = span.get_span_context()
                 if span_context is not None and span_context.is_valid:
-                    # Check if we have a valid trace (not zeros)
                     if span_context.trace_id != 0 and span_context.span_id != 0:
                         trace_id_hex = format(span_context.trace_id, "032x")
                         span_id_hex = format(span_context.span_id, "016x")
-                        
-                        # Add as attributes for SigNoz filtering
-                        log_record.attributes["trace_id"] = trace_id_hex
-                        log_record.attributes["span_id"] = span_id_hex
-                        # Add camelCase aliases for UI compatibility
-                        log_record.attributes["traceId"] = trace_id_hex
-                        log_record.attributes["spanId"] = span_id_hex
-                        log_record.attributes["trace_flags"] = int(span_context.trace_flags)
-                        
-                        # ALSO override the log record's direct fields
-                        # This ensures the trace context is in the standard OTLP fields
-                        # even if LoggingHandler didn't capture it correctly
+
+                        attrs["trace_id"] = trace_id_hex
+                        attrs["span_id"] = span_id_hex
+                        attrs["traceId"] = trace_id_hex
+                        attrs["spanId"] = span_id_hex
+                        attrs["trace_flags"] = int(span_context.trace_flags)
+
+                        # Override the log record's direct fields for OTLP export
                         log_record.trace_id = span_context.trace_id
                         log_record.span_id = span_context.span_id
                         log_record.trace_flags = span_context.trace_flags
-            
-            # 3. Check if we still don't have trace context but the record has it
-            # (in case LoggingHandler captured it but we need to add to attributes)
-            if "trace_id" not in log_record.attributes:
+
+            # 4. Fallback: copy trace context from record fields into attributes
+            if "trace_id" not in attrs:
                 if hasattr(log_record, 'trace_id') and log_record.trace_id and log_record.trace_id != 0:
                     trace_id_hex = format(log_record.trace_id, "032x")
-                    log_record.attributes["trace_id"] = trace_id_hex
-                    log_record.attributes["traceId"] = trace_id_hex
+                    attrs["trace_id"] = trace_id_hex
+                    attrs["traceId"] = trace_id_hex
                 if hasattr(log_record, 'span_id') and log_record.span_id and log_record.span_id != 0:
                     span_id_hex = format(log_record.span_id, "016x")
-                    log_record.attributes["span_id"] = span_id_hex
-                    log_record.attributes["spanId"] = span_id_hex
-                    
+                    attrs["span_id"] = span_id_hex
+                    attrs["spanId"] = span_id_hex
+
         except Exception:
             # Silently ignore errors to avoid recursion and logging failures
             pass
@@ -131,6 +152,18 @@ class TraceContextLogProcessor(LogRecordProcessor):
             return get_celery_span_fallback()
         except ImportError:
             return None
+            
+    def _get_context_var(self, context_var) -> Optional[str]:
+        """Safely retrieve a value from a ContextVar."""
+        try:
+            val = context_var.get()
+            if val and str(val).strip():
+                return str(val)
+        except LookupError:
+            pass
+        except Exception:
+            pass
+        return None
     
     def _get_tenant_id(self, log_record: OTelLogRecord) -> Optional[str]:
         """
@@ -143,12 +176,9 @@ class TraceContextLogProcessor(LogRecordProcessor):
             The tenant_id string or None if not found
         """
         # First try the context variable (most reliable for Celery tasks)
-        try:
-            tenant_id = tenant_context.get()
-            if tenant_id and tenant_id != "unknown-tenant":
-                return str(tenant_id)
-        except Exception:
-            pass
+        tenant_id = self._get_context_var(tenant_context)
+        if tenant_id:
+            return tenant_id
         
         # Fallback: try to extract from existing attributes
         try:

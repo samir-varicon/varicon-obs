@@ -26,7 +26,7 @@ def __getattr__(name):
         return WebSocketTraceMiddleware
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-__version__ = "1.0.23"
+__version__ = "1.0.36"
 __all__ = [
     "setup_observability",
     "setup_celery_observability",

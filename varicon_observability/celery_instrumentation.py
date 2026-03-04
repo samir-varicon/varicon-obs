@@ -1,24 +1,21 @@
 """Celery instrumentation for OpenTelemetry trace and log context propagation."""
 
 import logging
-import contextvars
 from typing import Any, Optional
 from celery.signals import task_prerun, task_postrun, before_task_publish
 from opentelemetry import trace, context as otel_context
 from opentelemetry.propagate import extract, inject
 from opentelemetry.trace import SpanKind, Status, StatusCode
 
+from varicon_observability.context import tenant_context
+
 logger = logging.getLogger(__name__)
 
 # Store context tokens for cleanup
 _context_tokens = {}
 
-# Import tenant_context from celery_helpers module for setting tenant_id
-try:
-    from varicon_observability.celery_helpers import tenant_context
-except ImportError:
-    # Fallback if import fails - create local context var
-    tenant_context = contextvars.ContextVar("tenant_id", default="unknown-tenant")
+# Guard to prevent double-registration of signal handlers
+_instrumentation_setup_done = False
 
 
 def _extract_tenant_id_from_args(args, kwargs) -> Optional[str]:
@@ -49,17 +46,21 @@ def _extract_tenant_id_from_args(args, kwargs) -> Optional[str]:
 def setup_celery_instrumentation(logger_class=None):
     """
     Set up Celery instrumentation for trace context propagation.
-    
+
     This function registers signal handlers that:
     1. Inject trace context when publishing tasks (before_task_publish)
     2. Extract trace context when tasks start (task_prerun)
     3. Set tenant_id in logger context
     4. Clean up context when tasks complete (task_postrun)
-    
+
     Args:
         logger_class: Optional logger class with set_tenant_id method
     """
-    
+    global _instrumentation_setup_done
+    if _instrumentation_setup_done:
+        return True
+    _instrumentation_setup_done = True
+
     @before_task_publish.connect(weak=False)
     def inject_trace_context_on_publish(sender=None, headers=None, body=None, **kwargs):
         """Inject trace context into task headers before publishing."""
@@ -201,7 +202,6 @@ def setup_celery_instrumentation(logger_class=None):
                     elif state in ('FAILURE', 'REVOKED'):
                         span.set_status(Status(StatusCode.ERROR, f"Task {state}"))
                     span.end()
-                    logger.debug(f"[OTEL_CELERY] Ended span for task {task.name if task else 'unknown'}")
                 
                 # Detach context (this restores the previous context)
                 if 'context_token' in tokens:

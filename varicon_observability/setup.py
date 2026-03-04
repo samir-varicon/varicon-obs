@@ -64,14 +64,29 @@ def _instrument_framework():
         from .integrations import setup_django, setup_fastapi, setup_celery
 
         if setup_django():
+            # Also register Celery signal handlers so that before_task_publish
+            # fires in the Django process and injects x-tenant-id into task headers.
+            _setup_celery_publish_hook()
             return
 
         if setup_fastapi():
+            _setup_celery_publish_hook()
             return
 
         setup_celery()
     except ImportError as e:
         logger.warning(f"Failed to instrument framework: {e}")
+
+
+def _setup_celery_publish_hook():
+    """Register Celery signal handlers for tenant_id propagation when publishing tasks."""
+    try:
+        from .celery_instrumentation import setup_celery_instrumentation
+        setup_celery_instrumentation()
+    except ImportError:
+        logger.debug("Celery not available, skipping publish hook registration")
+    except Exception as e:
+        logger.debug(f"Failed to setup Celery publish hook: {e}")
 
 
 _dead_providers = []

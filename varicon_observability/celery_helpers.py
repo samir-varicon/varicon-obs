@@ -1,17 +1,14 @@
 """Helper utilities for Celery task invocation with trace and tenant context propagation."""
 
 import logging
-import contextvars
 from typing import Any
 from celery import Task
 from opentelemetry.propagate import inject
 from opentelemetry import trace
 
-logger = logging.getLogger(__name__)
+from varicon_observability.context import tenant_context
 
-# Local tenant context variable
-# Note: If using IntegrationLogger, it should set this same context variable
-tenant_context = contextvars.ContextVar("tenant_id", default="unknown-tenant")
+logger = logging.getLogger(__name__)
 
 
 def call_task_with_trace_context(

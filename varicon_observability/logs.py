@@ -88,16 +88,14 @@ def attach_log_handlers():
 
     handler = LoggingHandler(logger_provider=_logger_provider)
     handler.addFilter(NoisyLoggerFilter())
+    # Add TraceContextFilter to the OTel handler directly so it runs for ALL
+    # logs (root logger filters don't run for records propagated from child loggers).
+    handler.addFilter(TraceContextFilter())
     root_logger.addHandler(handler)
     # Don't override root logger level — respect the level set by Django's LOGGING config.
     # Setting DEBUG here causes noisy botocore/boto3 logs to flood the console handler.
     if root_logger.level == logging.NOTSET:
         root_logger.setLevel(logging.INFO)
-
-    # Add trace context filter to root logger (only once)
-    if not any(isinstance(f, TraceContextFilter) for f in root_logger.filters):
-        trace_filter = TraceContextFilter()
-        root_logger.addFilter(trace_filter)
 
     framework_loggers = [
         "django",
@@ -132,11 +130,10 @@ def attach_log_handlers():
     for name in framework_loggers:
         try:
             lg = logging.getLogger(name)
-            # Replace stale OTel handlers on framework loggers too
+            # Remove any stale or accidental OTel handlers from child loggers
+            # to prevent duplicate exports when propagate is True
             lg.handlers = [h for h in lg.handlers if not isinstance(h, LoggingHandler)]
-            h = LoggingHandler(logger_provider=_logger_provider)
-            h.addFilter(NoisyLoggerFilter())
-            lg.addHandler(h)
+            
             # Add trace context filter (only once)
             if not any(isinstance(f, TraceContextFilter) for f in lg.filters):
                 lg.addFilter(TraceContextFilter())
