@@ -6,6 +6,7 @@ from opentelemetry.sdk.resources import Resource
 from .config import ObservabilityConfig
 from .filters import NoisyLoggerFilter
 from .log_processor import TraceContextLogProcessor
+from .filters import NoisyLoggerFilter, LogRecordSanitizerFilter
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +88,7 @@ def attach_log_handlers():
     root_logger.handlers = [h for h in root_logger.handlers if not isinstance(h, LoggingHandler)]
 
     handler = LoggingHandler(logger_provider=_logger_provider)
+    handler.addFilter(LogRecordSanitizerFilter())  # Must run before NoisyLoggerFilter
     handler.addFilter(NoisyLoggerFilter())
     # Add TraceContextFilter to the OTel handler directly so it runs for ALL
     # logs (root logger filters don't run for records propagated from child loggers).

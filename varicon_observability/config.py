@@ -11,6 +11,9 @@ class ObservabilityConfig:
     OTEL_DEPLOYMENT_ENVIRONMENT = os.getenv("OTEL_DEPLOYMENT_ENVIRONMENT", "production")
 
     # SigNoz Cloud access token (convenience — auto-added as signoz-access-token header)
+    OTEL_METRIC_EXPORT_INTERVAL = int(os.getenv("OTEL_METRIC_EXPORT_INTERVAL", "60000"))
+    
+
     SIGNOZ_ACCESS_TOKEN = os.getenv("SIGNOZ_ACCESS_TOKEN", "")
 
     # Span filtering configuration

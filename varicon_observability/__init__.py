@@ -1,6 +1,24 @@
 from .config import ObservabilityConfig
 from .sqs_helpers import get_current_traceparent, set_task_traceparent, dispatch_task_with_sqs_trace
-
+from .integrations import setup_django, setup_fastapi, setup_celery
+from .metrics import (
+    get_meter,
+    get_request_counter,
+    get_request_duration_histogram,
+    get_active_connections_counter,
+)
+from .system_metrics import (
+    SystemMetricsCollector,
+    start_system_metrics,
+    get_system_metrics_collector,
+)
+from .db_metrics import (
+    DatabaseMetricsCollector,
+    start_db_metrics,
+    get_db_metrics_collector,
+)
+from .trace_filter import TraceContextFilter
+from .asgi import instrument_asgi
 # Lazy imports for modules that depend on optional packages (celery, fastapi, django, otel-sdk)
 def __getattr__(name):
     if name == "setup_observability":
@@ -26,7 +44,9 @@ def __getattr__(name):
         return WebSocketTraceMiddleware
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-__version__ = "1.0.36"
+
+__version__ = "1.2.1"
+
 __all__ = [
     "setup_observability",
     "setup_celery_observability",
@@ -42,4 +62,15 @@ __all__ = [
     "instrument_asgi",
     "DatabaseSpanFilter",
     "WebSocketTraceMiddleware",
+    "get_meter",
+    "get_request_counter",
+    "get_request_duration_histogram",
+    "get_active_connections_counter",
+    "SystemMetricsCollector",
+    "start_system_metrics",
+    "get_system_metrics_collector",
+    "DatabaseMetricsCollector",
+    "start_db_metrics",
+    "get_db_metrics_collector",
+    "TraceContextFilter",
 ]
