@@ -4,9 +4,8 @@ from opentelemetry.sdk._logs import LoggerProvider, LoggingHandler
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor
 from opentelemetry.sdk.resources import Resource
 from .config import ObservabilityConfig
-from .filters import NoisyLoggerFilter
-from .log_processor import TraceContextLogProcessor
 from .filters import NoisyLoggerFilter, LogRecordSanitizerFilter
+from .log_processor import TraceContextLogProcessor
 
 logger = logging.getLogger(__name__)
 

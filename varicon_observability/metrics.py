@@ -31,6 +31,8 @@ def setup_metrics(enable_system_metrics: bool = True) -> bool:
             "deployment.environment": ObservabilityConfig.OTEL_DEPLOYMENT_ENVIRONMENT,
         })
 
+        headers = ObservabilityConfig.parse_headers()
+
         if ObservabilityConfig.OTEL_EXPORTER_OTLP_PROTOCOL == "grpc":
             from opentelemetry.exporter.otlp.proto.grpc.metric_exporter import OTLPMetricExporter
             endpoint = ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT
@@ -42,12 +44,13 @@ def setup_metrics(enable_system_metrics: bool = True) -> bool:
             )
         else:
             from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-
-        headers = ObservabilityConfig.parse_headers()
-        exporter = OTLPMetricExporter(
-            endpoint=ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT,
-            headers=headers if headers else None,
-        )
+            endpoint = ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT
+            if not endpoint.endswith("/v1/metrics"):
+                endpoint = endpoint.rstrip("/") + "/v1/metrics"
+            exporter = OTLPMetricExporter(
+                endpoint=endpoint,
+                headers=headers if headers else None,
+            )
 
         export_interval = ObservabilityConfig.OTEL_METRIC_EXPORT_INTERVAL
         reader = PeriodicExportingMetricReader(exporter, export_interval_millis=export_interval)

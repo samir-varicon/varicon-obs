@@ -39,7 +39,7 @@ def setup_fastapi(app: Optional[Any] = None):
     try:
         from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
         from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
-        
+
         if app:
             FastAPIInstrumentor().instrument_app(app)
         HTTPXClientInstrumentor().instrument()

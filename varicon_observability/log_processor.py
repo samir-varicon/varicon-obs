@@ -125,7 +125,11 @@ class TraceContextLogProcessor(LogRecordProcessor):
                         attrs["spanId"] = span_id_hex
                         attrs["trace_flags"] = int(span_context.trace_flags)
 
-                        # Override the log record's direct fields for OTLP export
+                        # Override the log record's direct fields for OTLP export.
+                        # The processor receives the inner API LogRecord (via
+                        # ReadWriteLogRecord.log_record) where trace_id/span_id
+                        # are plain writable instance attributes.
+                        # Use direct assignment (matches working v1 approach).
                         log_record.trace_id = span_context.trace_id
                         log_record.span_id = span_context.span_id
                         log_record.trace_flags = span_context.trace_flags

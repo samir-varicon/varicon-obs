@@ -10,7 +10,7 @@ _initialized = False
 def setup_observability(
     service_name: Optional[str] = None,
     enable_traces: bool = True,
-    enable_metrics: bool = True,
+    enable_metrics: bool = False,
     enable_logs: bool = True,
     instrument_framework: bool = True,
     enable_system_metrics: bool = True,
