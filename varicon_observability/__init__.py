@@ -45,7 +45,7 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__version__ = "1.2.5"
+__version__ = "1.2.6"
 
 __all__ = [
     "setup_observability",
