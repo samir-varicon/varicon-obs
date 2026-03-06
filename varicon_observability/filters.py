@@ -20,6 +20,23 @@ class LogRecordSanitizerFilter(logging.Filter):
         return True
 
 
+class HealthCheckFilter(logging.Filter):
+    """Drops log records for health check endpoints to reduce noise."""
+
+    HEALTH_CHECK_PATHS = [
+        "/health_check",
+        "/healthcheck",
+        "/health",
+    ]
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        msg = record.getMessage()
+        for path in self.HEALTH_CHECK_PATHS:
+            if path in msg:
+                return False
+        return True
+
+
 class NoisyLoggerFilter(logging.Filter):
     NOISY_LOGGERS = [
         "urllib3",
@@ -33,7 +50,7 @@ class NoisyLoggerFilter(logging.Filter):
         "botocore",
         "boto3",
     ]
-    
+
     def filter(self, record):
         for noisy in self.NOISY_LOGGERS:
             if record.name.startswith(noisy):

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "varicon-observability"
-version = "1.2.6"
+version = "1.2.7"
 description = "Unified observability package for Varicon services - logs, traces, and metrics"
 readme = "README.md"
 requires-python = ">=3.8"

@@ -10,7 +10,7 @@ MAX_BODY_LOG_SIZE = 4096
 
 # Import context holding vars
 try:
-    from varicon_observability.context import tenant_context, username_context, request_id_context, client_type_context, request_body_context
+    from varicon_observability.context import tenant_context, username_context, request_id_context, client_type_context, request_body_context,app_name_context
 except ImportError:
     try:
         from varicon_observability.celery_helpers import tenant_context
@@ -19,6 +19,7 @@ except ImportError:
         request_id_context = contextvars.ContextVar("request_id", default="")
         client_type_context = contextvars.ContextVar("client_type", default="")
         request_body_context = contextvars.ContextVar("request_body", default="")
+        app_name_context = contextvars.ContextVar('app_name',default="")
     except ImportError:
         import contextvars
         tenant_context = contextvars.ContextVar("tenant_id", default="unknown-tenant")
@@ -26,6 +27,7 @@ except ImportError:
         request_id_context = contextvars.ContextVar("request_id", default="")
         client_type_context = contextvars.ContextVar("client_type", default="")
         request_body_context = contextvars.ContextVar("request_body", default="")
+        app_name_context = contextvars.ContextVar('app_name',default="")
 
 
 class TraceContextMiddleware:
@@ -51,7 +53,7 @@ class TraceContextMiddleware:
         # Extract username
         username = ""
         if hasattr(request, 'user') and not getattr(request.user, 'is_anonymous', True):
-            username = getattr(request.user, 'username', "")
+            username = getattr(request.user, 'email', "") or getattr(request.user, 'username', "")
         username_context.set(str(username))
         
         # Extract request_id
@@ -107,6 +109,10 @@ class TraceContextMiddleware:
             client_type = client_type_context.get()
             if client_type:
                 span.set_attribute("client.type", client_type)
+
+            app_name = app_name_context.get()
+            if app_name:
+                span.set_attribute("app.name", app_name)
 
             return response
     
