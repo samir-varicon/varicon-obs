@@ -24,6 +24,9 @@ def __getattr__(name):
     if name == "setup_observability":
         from .setup import setup_observability
         return setup_observability
+    if name == "setup_web_observability":
+        from .setup import setup_web_observability
+        return setup_web_observability
     if name == "setup_celery_observability":
         from .setup import setup_celery_observability
         return setup_celery_observability
@@ -45,10 +48,11 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__version__ = "1.2.8"
+__version__ = "1.2.15"
 
 __all__ = [
     "setup_observability",
+    "setup_web_observability",
     "setup_celery_observability",
     "ObservabilityConfig",
     "setup_django",

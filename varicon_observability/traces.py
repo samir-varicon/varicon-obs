@@ -32,18 +32,10 @@ def setup_tracing(filter_database_spans: bool = True) -> bool:
             "deployment.environment": ObservabilityConfig.OTEL_DEPLOYMENT_ENVIRONMENT,
         })
         
-        # Only reuse existing provider if our module-level reference is still set.
-        # _reset_otel_providers() clears _tracer_provider before Celery re-init,
-        # so this check correctly forces a new provider after fork().
         if _tracer_provider is not None:
             return True
         
-        _tracer_provider = TracerProvider(resource=resource)
-        
-        # Set the tracer provider globally IMMEDIATELY so that
-        # trace.get_tracer() returns real tracers (not NoopTracers)
-        # even if the exporter/processor setup below fails.
-        trace.set_tracer_provider(_tracer_provider)
+        provider = TracerProvider(resource=resource)
         
         headers = ObservabilityConfig.parse_headers()
 
@@ -66,19 +58,20 @@ def setup_tracing(filter_database_spans: bool = True) -> bool:
                 headers=headers if headers else None,
             )
         
-        # Create batch processor
         batch_processor = BatchSpanProcessor(exporter)
         
-        # Wrap with database span filter if enabled
         if filter_database_spans:
             from .span_filter import DatabaseSpanFilter
             span_processor = DatabaseSpanFilter(batch_processor)
-            logger.info("Database span filtering enabled - DB queries will not appear in traces")
         else:
             span_processor = batch_processor
-            logger.info("Database span filtering disabled - all spans will be traced")
         
-        _tracer_provider.add_span_processor(span_processor)
+        provider.add_span_processor(span_processor)
+
+        # Only assign after full initialization so _tracer_provider stays
+        # None on failure and setup_web_observability() can retry cleanly.
+        _tracer_provider = provider
+        trace.set_tracer_provider(_tracer_provider)
         
         _instrument_libraries()
         return True

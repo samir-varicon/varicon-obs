@@ -1,5 +1,5 @@
 import logging
-from typing import Optional
+from typing import Optional, Dict, Any
 from .config import ObservabilityConfig
 
 logger = logging.getLogger(__name__)
@@ -7,52 +7,133 @@ logger = logging.getLogger(__name__)
 _initialized = False
 
 
+def diagnose() -> Dict[str, Any]:
+    """
+    Run diagnostics on the OTel setup and print results to stdout.
+    Returns a dict with all diagnostic info.
+
+    Usage:
+        from varicon_observability import diagnose
+        diagnose()
+    """
+    results = {}
+    _print = lambda k, v: print(f"[OTEL_DIAG] {k}: {v}", flush=True)
+
+    # 1. Package version
+    try:
+        from . import __version__
+        results["package_version"] = __version__
+    except Exception as e:
+        results["package_version"] = f"ERROR: {e}"
+    _print("package_version", results["package_version"])
+
+    # 2. Config
+    results["OTEL_ENABLED"] = ObservabilityConfig.OTEL_ENABLED
+    results["OTEL_EXPORTER_OTLP_ENDPOINT"] = ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT
+    results["OTEL_EXPORTER_OTLP_PROTOCOL"] = ObservabilityConfig.OTEL_EXPORTER_OTLP_PROTOCOL
+    results["OTEL_SERVICE_NAME"] = ObservabilityConfig.OTEL_SERVICE_NAME
+    results["_initialized"] = _initialized
+    for k in ["OTEL_ENABLED", "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_PROTOCOL",
+              "OTEL_SERVICE_NAME", "_initialized"]:
+        _print(k, results[k])
+
+    # 3. TracerProvider
+    try:
+        from opentelemetry import trace
+        tp = trace.get_tracer_provider()
+        tp_type = type(tp).__name__
+        is_proxy = isinstance(tp, trace.ProxyTracerProvider)
+        results["tracer_provider_type"] = tp_type
+        results["tracer_provider_is_proxy"] = is_proxy
+        _print("tracer_provider_type", tp_type)
+        _print("tracer_provider_is_proxy (should be False)", is_proxy)
+
+        # Test creating a real span
+        tracer = trace.get_tracer("varicon_observability.diag")
+        with tracer.start_as_current_span("diag_test") as span:
+            sc = span.get_span_context()
+            results["test_span_type"] = type(span).__name__
+            results["test_span_valid"] = sc.is_valid
+            results["test_trace_id"] = format(sc.trace_id, "032x")
+            _print("test_span_type", type(span).__name__)
+            _print("test_span_valid (should be True)", sc.is_valid)
+            _print("test_trace_id (should be non-zero)", results["test_trace_id"])
+    except Exception as e:
+        results["tracer_provider_error"] = str(e)
+        _print("tracer_provider_error", e)
+
+    # 4. LoggerProvider / OTel LoggingHandler
+    try:
+        root = logging.getLogger()
+        handler_types = [type(h).__name__ for h in root.handlers]
+        results["root_handlers"] = handler_types
+        _print("root_logger_handlers", handler_types)
+
+        from opentelemetry.sdk._logs import LoggingHandler
+        has_otel = any(isinstance(h, LoggingHandler) for h in root.handlers)
+        results["has_otel_logging_handler"] = has_otel
+        _print("has_otel_logging_handler (should be True)", has_otel)
+    except Exception as e:
+        results["logging_handler_error"] = str(e)
+        _print("logging_handler_error", e)
+
+    # 5. Module-level providers
+    try:
+        from .traces import _tracer_provider
+        results["traces._tracer_provider"] = type(_tracer_provider).__name__ if _tracer_provider else "None"
+        _print("traces._tracer_provider", results["traces._tracer_provider"])
+    except Exception as e:
+        _print("traces._tracer_provider", f"ERROR: {e}")
+
+    try:
+        from .logs import _logger_provider
+        results["logs._logger_provider"] = type(_logger_provider).__name__ if _logger_provider else "None"
+        _print("logs._logger_provider", results["logs._logger_provider"])
+    except Exception as e:
+        _print("logs._logger_provider", f"ERROR: {e}")
+
+    return results
+
 def setup_observability(
     service_name: Optional[str] = None,
     enable_traces: bool = True,
     enable_metrics: bool = True,
     enable_logs: bool = True,
     instrument_framework: bool = True,
-    enable_system_metrics: bool = True,
-    enable_db_metrics: bool = False,
 ) -> bool:
     global _initialized
-
+    
     if _initialized:
         return True
-
+    
     if service_name:
         ObservabilityConfig.OTEL_SERVICE_NAME = service_name
-
+    
     if not ObservabilityConfig.OTEL_ENABLED:
         logger.info("OpenTelemetry disabled")
         return False
-
+    
     if not ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT:
         logger.warning("OTEL_EXPORTER_OTLP_ENDPOINT not set")
         return False
-
+    
     # Try importing OpenTelemetry modules
     try:
         from .traces import setup_tracing
         from .metrics import setup_metrics
-        from .logs import setup_logging, attach_log_handlers
-        from .logs import ensure_all_logs_captured
+        from .logs import setup_logging, attach_log_handlers, ensure_all_logs_captured
     except ImportError as e:
         logger.warning(f"OpenTelemetry not installed: {e}. Observability disabled.")
         return False
-
-    success = True
-
+    
+    traces_ok = True
     if enable_traces:
-        success &= setup_tracing(filter_database_spans=ObservabilityConfig.OTEL_FILTER_DATABASE_SPANS)
+        traces_ok = setup_tracing(filter_database_spans=ObservabilityConfig.OTEL_FILTER_DATABASE_SPANS)
 
     if enable_metrics:
-        success &= setup_metrics(enable_system_metrics=enable_system_metrics)
+        if not setup_metrics():
+            logger.warning("Metrics setup failed — traces and logs still active")
 
-    if enable_metrics and enable_db_metrics:
-        _setup_db_metrics()
-    
     if enable_logs:
         if setup_logging():
             attach_log_handlers()
@@ -62,124 +143,64 @@ def setup_observability(
         _instrument_framework()
 
     _initialized = True
-    return success
-
-def _setup_db_metrics():
-    try:
-        from django.db import connections  # noqa: F401
-    except (ImportError, Exception):
-        logger.debug("Django not available, skipping database metrics")
-        return
-
-    try:
-        from .metrics import get_meter
-        from .db_metrics import start_db_metrics
-
-        start_db_metrics(get_meter())
-    except Exception as e:
-        logger.warning(f"Database metrics setup failed: {e}", exc_info=True)
+    return traces_ok
 
 def _instrument_framework():
     try:
         from .integrations import setup_django, setup_fastapi, setup_celery
-
+        
         if setup_django():
-            # Also register Celery signal handlers so that before_task_publish
-            # fires in the Django process and injects x-tenant-id into task headers.
-            _setup_celery_publish_hook()
             return
-
+        
         if setup_fastapi():
-            _setup_celery_publish_hook()
             return
-
+        
         setup_celery()
     except ImportError as e:
         logger.warning(f"Failed to instrument framework: {e}")
 
-
-def _setup_celery_publish_hook():
-    """Register Celery signal handlers for tenant_id propagation when publishing tasks."""
-    try:
-        from .celery_instrumentation import setup_celery_instrumentation
-        setup_celery_instrumentation()
-    except ImportError:
-        logger.debug("Celery not available, skipping publish hook registration")
-    except Exception as e:
-        logger.debug(f"Failed to setup Celery publish hook: {e}")
-
-
-_dead_providers = []
-
-def _reset_otel_providers():
+def setup_web_observability(
+    service_name: str = "integration-service",
+) -> bool:
     """
-    Reset OTel global providers so they are recreated with fresh batch threads.
+    Re-initialize observability for ASGI web servers (FastAPI/uvicorn).
 
-    After fork(), the old providers' BatchSpanProcessor / BatchLogRecordProcessor
-    background threads are dead. The OTel SDK uses a "set once" guard that
-    prevents replacing global providers via set_tracer_provider / set_logger_provider.
-    We must reset those guards and clear the cached providers.
+    Call this from the ASGI app startup event — NOT at module import time.
+    When uvicorn uses --reload it spawns a subprocess via SpawnProcess and
+    imports the app inside asyncio.run(), before the event loop is fully
+    running.  The BatchLogRecordProcessor threads and gRPC channel created at
+    that point are unreliable.  Calling this function from the startup event
+    guarantees a fresh provider, exporter, and export thread after the event
+    loop is healthy — mirroring the pattern used by setup_celery_observability()
+    in worker_process_init.
     """
-    def _reset_sdk_global(mod, provider_attr, guard_attr, label):
-        """Reset a single OTel SDK global provider and its set-once guard."""
-        logger.debug(f"[OTEL_RESET] {label}: {provider_attr}={getattr(mod, provider_attr, 'MISSING')}, guard={hasattr(mod, guard_attr)}")
-        old_provider = getattr(mod, provider_attr, None)
-        if old_provider is not None:
-            _dead_providers.append(old_provider)
-        setattr(mod, provider_attr, None)
-        if hasattr(mod, guard_attr):
-            getattr(mod, guard_attr)._done = False
-        logger.debug(f"[OTEL_RESET] {label} reset OK")
+    global _initialized
 
-    # 1. Reset module-level cached providers
-    try:
-        from . import traces, logs, metrics as _metrics_mod
-        logger.debug(f"[OTEL_RESET] traces._tracer_provider={traces._tracer_provider}")
-        logger.debug(f"[OTEL_RESET] logs._logger_provider={logs._logger_provider}")
-        logger.debug(f"[OTEL_RESET] metrics._meter_provider={_metrics_mod._meter_provider}")
-        if getattr(traces, '_tracer_provider', None) is not None: _dead_providers.append(traces._tracer_provider)
-        if getattr(logs, '_logger_provider', None) is not None: _dead_providers.append(logs._logger_provider)
-        if getattr(_metrics_mod, '_meter_provider', None) is not None: _dead_providers.append(_metrics_mod._meter_provider)
-        traces._tracer_provider = None
-        logs._logger_provider = None
-        _metrics_mod._meter_provider = None
-        logger.debug("[OTEL_RESET] module-level providers reset to None")
-    except Exception as e:
-        logger.debug(f"[OTEL_RESET] step 1 FAILED: {e}")
+    # Force re-initialization so setup_observability() doesn't short-circuit.
+    _initialized = False
 
-    # 2. Reset the global TracerProvider (+ its "set once" guard)
-    #    Lives in opentelemetry.trace (opentelemetry/trace/__init__.py)
+    # Clear the existing logger provider so setup_logging() creates a new one
+    # with a fresh BatchLogRecordProcessor (new export thread + gRPC channel).
     try:
-        import opentelemetry.trace as _trace_mod
-        _reset_sdk_global(_trace_mod, '_TRACER_PROVIDER', '_TRACER_PROVIDER_SET_ONCE', 'trace')
-    except Exception as e:
-        logger.debug(f"[OTEL_RESET] step 2 FAILED: {e}")
+        from . import logs as _obs_logs
+        _obs_logs._logger_provider = None
+    except Exception:
+        pass
 
-    # 3. Reset the global LoggerProvider (+ its "set once" guard)
-    #    Lives in opentelemetry._logs._internal (NOT opentelemetry._logs)
+    # Clear tracer provider as well so traces also get fresh exporters.
     try:
-        import opentelemetry._logs._internal as _logs_internal
-        _reset_sdk_global(_logs_internal, '_LOGGER_PROVIDER', '_LOGGER_PROVIDER_SET_ONCE', 'logs')
-    except Exception as e:
-        logger.debug(f"[OTEL_RESET] step 3 FAILED: {e}")
+        from . import traces as _obs_traces
+        _obs_traces._tracer_provider = None
+    except Exception:
+        pass
 
-    # 4. Reset the global MeterProvider (+ its "set once" guard)
-    try:
-        import opentelemetry.metrics._internal as _metrics_internal
-        _reset_sdk_global(_metrics_internal, '_METER_PROVIDER', '_METER_PROVIDER_SET_ONCE', 'metrics')
-    except Exception as e:
-        logger.debug(f"[OTEL_RESET] step 4 (metrics): {e}")
-
-    # 5. Remove stale OTel LoggingHandlers from the root logger
-    #    (they reference the old provider whose batch threads are dead)
-    try:
-        from opentelemetry.sdk._logs import LoggingHandler
-        root = logging.getLogger()
-        old_count = len([h for h in root.handlers if isinstance(h, LoggingHandler)])
-        root.handlers = [h for h in root.handlers if not isinstance(h, LoggingHandler)]
-        logger.debug(f"[OTEL_RESET] removed {old_count} stale LoggingHandler(s) from root logger")
-    except Exception as e:
-        logger.debug(f"[OTEL_RESET] step 5 FAILED: {e}")
+    return setup_observability(
+        service_name=service_name,
+        enable_traces=True,
+        enable_metrics=True,
+        enable_logs=True,
+        instrument_framework=False,  # Already instrumented at import time
+    )
 
 
 def setup_celery_observability(
@@ -188,37 +209,33 @@ def setup_celery_observability(
 ) -> bool:
     """
     Complete observability setup for Celery workers.
-
+    
     This function combines:
     1. General observability setup (traces, metrics, logs)
     2. Celery-specific instrumentation for trace context propagation
-
+    
     Args:
         service_name: Name of the service for OpenTelemetry
         logger_class: Optional logger class with set_tenant_id method
-
+        
     Returns:
         True if setup was successful, False otherwise
-
+        
     Example:
         from integration_management.varicon_observability import setup_celery_observability
         from integration_management.common.logger import IntegrationLogger
-
+        
         setup_celery_observability(logger_class=IntegrationLogger)
     """
     global _initialized
-
+    
     # Force re-initialization for Celery workers.
     # Celery prefork model forks from the main process which already ran
     # setup_observability() (setting _initialized=True). But in the forked
     # child process, the OTel batch processor threads are dead (killed by fork),
     # so we MUST re-initialize to create new providers, exporters, and threads.
     _initialized = False
-
-    # Reset OTel global providers so setup_tracing / setup_logging
-    # create fresh providers with live batch threads.
-    _reset_otel_providers()
-
+    
     # First, set up general observability
     observability_enabled = setup_observability(
         service_name=service_name,
@@ -227,27 +244,21 @@ def setup_celery_observability(
         enable_logs=True,
         instrument_framework=True,
     )
-
+    
     if not observability_enabled:
-        logger.warning(
-            f"Observability disabled/failed. "
-            f"OTEL_ENABLED={ObservabilityConfig.OTEL_ENABLED}, "
-            f"ENDPOINT={ObservabilityConfig.OTEL_EXPORTER_OTLP_ENDPOINT}"
-        )
+        logger.warning("Varicon Observability disabled or failed to initialize for Celery worker")
         return False
-
-
+    
     logger.info("Varicon Observability initialized for Celery worker")
-
+    
     # Then, set up Celery-specific instrumentation
     try:
         from .celery_instrumentation import setup_celery_instrumentation
-
+        
         setup_celery_instrumentation(logger_class=logger_class)
         logger.info("Celery trace context propagation configured")
         return True
     except Exception as e:
         logger.warning(f"Failed to setup Celery instrumentation: {e}")
         return False
-
 

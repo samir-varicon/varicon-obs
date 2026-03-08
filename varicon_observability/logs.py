@@ -24,13 +24,10 @@ def setup_logging() -> bool:
             "deployment.environment": ObservabilityConfig.OTEL_DEPLOYMENT_ENVIRONMENT,
         })
 
-        # Only reuse existing provider if our module-level reference is still set.
-        # _reset_otel_providers() clears _logger_provider before Celery re-init,
-        # so this check correctly forces a new provider after fork().
         if _logger_provider is not None:
             return True
 
-        _logger_provider = LoggerProvider(resource=resource)
+        provider = LoggerProvider(resource=resource)
 
         headers = ObservabilityConfig.parse_headers()
 
@@ -53,16 +50,16 @@ def setup_logging() -> bool:
                 headers=headers if headers else None,
             )
 
-        # Create a batch processor with the exporter
         batch_processor = BatchLogRecordProcessor(exporter)
-
-        # Wrap it with our trace context processor
-        # The trace context processor will inject trace_id before batching
         trace_processor = TraceContextLogProcessor()
 
-        # Add both processors - trace context first, then batch
-        _logger_provider.add_log_record_processor(trace_processor)
-        _logger_provider.add_log_record_processor(batch_processor)
+        provider.add_log_record_processor(trace_processor)
+        provider.add_log_record_processor(batch_processor)
+
+        # Only assign the module-level reference AFTER full initialization.
+        # If anything above throws, _logger_provider stays None so
+        # attach_log_handlers() won't create handlers with a broken provider.
+        _logger_provider = provider
         set_logger_provider(_logger_provider)
 
         logger.info("OpenTelemetry logging configured with trace context injection")
@@ -94,9 +91,11 @@ def attach_log_handlers():
     # logs (root logger filters don't run for records propagated from child loggers).
     handler.addFilter(TraceContextFilter())
     root_logger.addHandler(handler)
-    # Don't override root logger level — respect the level set by Django's LOGGING config.
-    # Setting DEBUG here causes noisy botocore/boto3 logs to flood the console handler.
-    if root_logger.level == logging.NOTSET:
+    # Ensure root logger is at least INFO so that info-level logs reach the OTel handler.
+    # Django's LOGGING dictConfig sets root to INFO already, but FastAPI/plain Python
+    # defaults to WARNING (30) which silently drops INFO records before any handler sees them.
+    # Levels lower than INFO (e.g. DEBUG set explicitly) are preserved.
+    if root_logger.level > logging.INFO:
         root_logger.setLevel(logging.INFO)
 
     framework_loggers = [

@@ -23,7 +23,7 @@ except ImportError:
 
 # Import context from context module
 try:
-    from varicon_observability.context import tenant_context, username_context, request_id_context, client_type_context, request_body_context,app_name_context
+    from varicon_observability.context import tenant_context, username_context, request_id_context, client_type_context, request_body_context, app_name_context, screen_name_context
 except ImportError:
     try:
         from varicon_observability.celery_helpers import tenant_context
@@ -32,7 +32,8 @@ except ImportError:
         request_id_context = contextvars.ContextVar("request_id", default="")
         client_type_context = contextvars.ContextVar("client_type", default="")
         request_body_context = contextvars.ContextVar("request_body", default="")
-        app_name_context = contextvars.ContextVar('app_name',default="")
+        app_name_context = contextvars.ContextVar('app_name', default="")
+        screen_name_context = contextvars.ContextVar("screen_name", default="")
     except ImportError:
         import contextvars
         tenant_context = contextvars.ContextVar("tenant_id", default="unknown-tenant")
@@ -40,7 +41,8 @@ except ImportError:
         request_id_context = contextvars.ContextVar("request_id", default="")
         client_type_context = contextvars.ContextVar("client_type", default="")
         request_body_context = contextvars.ContextVar("request_body", default="")
-        app_name_context = contextvars.ContextVar('app_name',default="")
+        app_name_context = contextvars.ContextVar('app_name', default="")
+        screen_name_context = contextvars.ContextVar("screen_name", default="")
 
 class TraceContextLogProcessor(LogRecordProcessor):
     """
@@ -110,6 +112,10 @@ class TraceContextLogProcessor(LogRecordProcessor):
             app_name = self._get_context_var(app_name_context)
             if app_name:
                 attrs["app_name"] = app_name
+
+            screen_name = self._get_context_var(screen_name_context)
+            if screen_name:
+                attrs["screen_name"] = screen_name
 
             # 3. Get current span and inject/override trace context
             span = trace.get_current_span()
