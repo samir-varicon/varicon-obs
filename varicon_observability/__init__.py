@@ -21,6 +21,9 @@ from .trace_filter import TraceContextFilter
 from .asgi import instrument_asgi
 # Lazy imports for modules that depend on optional packages (celery, fastapi, django, otel-sdk)
 def __getattr__(name):
+    if name == "force_flush":
+        from .setup import force_flush
+        return force_flush
     if name == "setup_observability":
         from .setup import setup_observability
         return setup_observability
@@ -48,12 +51,13 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-__version__ = "1.2.15"
+__version__ = "1.2.17"
 
 __all__ = [
     "setup_observability",
     "setup_web_observability",
     "setup_celery_observability",
+    "force_flush",
     "ObservabilityConfig",
     "setup_django",
     "setup_fastapi",

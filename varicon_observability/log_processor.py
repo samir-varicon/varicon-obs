@@ -23,7 +23,7 @@ except ImportError:
 
 # Import context from context module
 try:
-    from varicon_observability.context import tenant_context, username_context, request_id_context, client_type_context, request_body_context, app_name_context, screen_name_context
+    from varicon_observability.context import tenant_context, username_context, request_id_context, client_type_context, request_body_context, app_name_context, screen_name_context,trace_id_context
 except ImportError:
     try:
         from varicon_observability.celery_helpers import tenant_context
@@ -34,6 +34,7 @@ except ImportError:
         request_body_context = contextvars.ContextVar("request_body", default="")
         app_name_context = contextvars.ContextVar('app_name', default="")
         screen_name_context = contextvars.ContextVar("screen_name", default="")
+        trace_id_context = contextvars.ContextVar("trace_id",default="")
     except ImportError:
         import contextvars
         tenant_context = contextvars.ContextVar("tenant_id", default="unknown-tenant")
@@ -43,6 +44,7 @@ except ImportError:
         request_body_context = contextvars.ContextVar("request_body", default="")
         app_name_context = contextvars.ContextVar('app_name', default="")
         screen_name_context = contextvars.ContextVar("screen_name", default="")
+        trace_id_context = contextvars.ContextVar('trace_id',default='')
 
 class TraceContextLogProcessor(LogRecordProcessor):
     """
@@ -116,6 +118,10 @@ class TraceContextLogProcessor(LogRecordProcessor):
             screen_name = self._get_context_var(screen_name_context)
             if screen_name:
                 attrs["screen_name"] = screen_name
+
+            trace_id = self._get_context_var(trace_id_context)
+            if trace_id:
+                attrs['trace_id'] = trace_id
 
             # 3. Get current span and inject/override trace context
             span = trace.get_current_span()

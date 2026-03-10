@@ -203,6 +203,30 @@ def setup_web_observability(
     )
 
 
+def force_flush(timeout_millis: int = 5000):
+    """
+    Force-flush all pending spans and logs to SigNoz.
+
+    Required for AWS Lambda — the container freezes immediately after the
+    handler returns, killing BatchSpanProcessor/BatchLogRecordProcessor
+    background threads before they can export. Call this before returning
+    from the Lambda handler to ensure all telemetry reaches SigNoz.
+    """
+    try:
+        from .traces import _tracer_provider
+        if _tracer_provider:
+            _tracer_provider.force_flush(timeout_millis=timeout_millis)
+    except Exception as e:
+        logger.debug("force_flush traces failed: %s", e)
+
+    try:
+        from .logs import _logger_provider
+        if _logger_provider:
+            _logger_provider.force_flush(timeout_millis=timeout_millis)
+    except Exception as e:
+        logger.debug("force_flush logs failed: %s", e)
+
+
 def setup_celery_observability(
     service_name: str = "integration-service-celery",
     logger_class=None,
